@@ -1,0 +1,12 @@
+#!/bin/sh
+# 把本資料夾加進 PATH 後可直接執行 openshot-merger ...
+src=$0
+while [ -h "$src" ]; do
+  d=$(cd "$(dirname "$src")" && pwd); src=$(readlink "$src")
+  case $src in /*) ;; *) src=$d/$src ;; esac
+done
+root=$(cd "$(dirname "$src")/.." && pwd)
+for py in python3 python py; do
+  if "$py" -c "" >/dev/null 2>&1; then exec "$py" "$root/merger.py" "$@"; fi
+done
+echo "找不到可用的 python" >&2; exit 127
