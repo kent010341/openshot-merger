@@ -45,6 +45,17 @@
 - 流程：`session start --project PATH` → 取 `result.session_id` → `export start OUT.mp4 --wait --session ID` → `session stop --session ID`。**永遠明確帶 `--session`**。
 - 成功＝stdout JSON `{"ok":true,...}`；失敗＝stderr JSON、結束碼 1。PowerShell 取乾淨文字：`2>&1 | ForEach-Object { "$_" }`。
 - **既有輸出檔不會被覆蓋** → 輸出檔名加時間戳。
+- **匯出選項合法值**（2026-12-18 實查 4.3）：`export start --help` 有 `--preset/--quality{low,med,high}/--profile/--encoder{auto,software,gpu}/--json/--start-frame/--end-frame/--wait`。
+  preset 清單：`export preset list`（68 個，欄位 `id,format,video_codec,video_quality{low,med,high},codecs_available`；用 `codecs_available` 判斷可用）。
+  **尺寸與 fps 沒有獨立旗標**，是由 `--profile ID` 決定；profile 目錄：`profile list --limit 500`（423 個），ID 形如 `builtin:01280x0720p0030_16-09`，欄位 `width,height,fps{num,den},pixel_ratio,progressive`。本工具把 `--size/--fps` 解析成 profile ID（排除直式、偏好方形像素）。
+  `--quality` 搭 `--preset`；帶明確 preset 時其編碼器優先於 `--encoder`（`format_mp4_x264` 為軟編 libx264，CRF low/med/high=30/23/20）。
+  `--profile` 只影響該次匯出，並以 720p/30/med 實測成功（1280x720、1667 frames）。
+- **GPU**（2026-12-18 於使用者機器實測）：`--gpu` 依序試 `format_mp4_x264_nv`→`h264_amf`→`x264_qsv`→`h264_vulkan`，最後退回 CPU（`format_mp4_x264`）。
+  NVENC 與 QSV 都能用（703 frames：NVENC 5.9s、QSV 12.1s）；AMF 因無 AMD GPU 而 job `failed`（失敗的 job 不留輸出檔）→ 自動換下一個。`codecs_available` 只代表編進去，要實跑才知道能不能用。
+  GPU preset 的 low/med/high 是固定位元率（約 1/4/10 Mb/s），與軟編 CRF 不等價。
+- **進度**：`export start`（不加 `--wait`）回 `result.data.job_id`；`export status JOB --session ID` 回 `result.data{state(queued/running/completed/failed/cancelled), progress(0~1), frames_written, total_frames}`，完成時另有 `width,height,fps`。本工具輪詢（1 秒）顯示進度條。
+  Windows 上輪詢偶爾 `Permission denied ...jobs/<id>/status.json`（寫入方鎖檔）→ 已加重試。
+- 取 session id：`session start` 回 `result.session_id`（不在 `data` 下）；其他命令的資料在 `result.data`。
 - **`--quality` 必須搭配 `--preset`**，單獨使用會 `invalid_argument`【已驗證】。
 - 預設匯出（無選項）：H.264＋AAC、5 Mb/s、專案解析度；55 秒 720p 約 41 秒【已驗證】。
 - 文字片段在 CLI 匯出的已知 bug（4.1.1）據稱 4.3 已修，**未實測**。

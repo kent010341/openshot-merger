@@ -9,6 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from osp_merge.core import (MergeError, align_up_to_frame, check_compat, merge,
                             rebase_path, resolve_osp, write_project)
 from osp_merge.cli import run
+from osp_merge.export import parse_size, resolve_profile
 
 
 def make_proj(file_id="F1", clip_id="C1", path="../media/a.mp4", dur=2.5, **over):
@@ -79,6 +80,33 @@ class T(unittest.TestCase):
             with self.assertRaises(MergeError):
                 run(["-c", str(cfg)])  # 不覆蓋
             self.assertEqual(run(["-c", str(cfg), "--overwrite"]), 0)
+
+
+def prof(w, h, fps, pr=(1, 1), prog=True):
+    n, d = {29.97: (30000, 1001)}.get(fps, (int(fps), 1))
+    return {"id": f"p{w}x{h}@{fps}", "width": w, "height": h, "fps": {"num": n, "den": d},
+            "pixel_ratio": {"num": pr[0], "den": pr[1]}, "progressive": prog}
+
+
+class ExportOpts(unittest.TestCase):
+    P = [prof(1280, 720, 30), prof(1280, 720, 29.97), prof(720, 1280, 30), prof(1920, 1080, 30),
+         prof(960, 720, 30, (4, 3))]
+
+    def test_parse(self):
+        self.assertEqual(parse_size("720p"), (None, 720))
+        self.assertEqual(parse_size("1280x720"), (1280, 720))
+        with self.assertRaises(MergeError):
+            parse_size("hd")
+
+    def test_resolve(self):
+        self.assertEqual(resolve_profile(self.P, "720p", 30), "p1280x720@30")
+        self.assertEqual(resolve_profile(self.P, "720p", 29.97), "p1280x720@29.97")  # 排除直式、優先方形像素
+        self.assertEqual(resolve_profile(self.P, "1080p", 30), "p1920x1080@30")
+        proj = {"width": 1280, "height": 720, "fps": {"num": 30, "den": 1}}
+        self.assertEqual(resolve_profile(self.P, None, None, proj), "p1280x720@30")  # 沿用專案
+        self.assertEqual(resolve_profile(self.P, "1080p", None, proj), "p1920x1080@30")
+        with self.assertRaises(MergeError):
+            resolve_profile(self.P, "720p", 60)
 
 
 if __name__ == "__main__":

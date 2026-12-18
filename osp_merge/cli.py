@@ -14,7 +14,14 @@ def build_parser():
     ap.add_argument("-c", "--config", help="JSON 設定檔：{output, inputs[], export?, openshot_cmd?}")
     ap.add_argument("-o", "--output", help="輸出專案目錄（輸出 <名稱>/<名稱>.osp）")
     ap.add_argument("--overwrite", action="store_true", help="輸出已存在時覆蓋")
-    ap.add_argument("--export", action="store_true", help="合併後用 OpenShot CLI 匯出 mp4")
+    ap.add_argument("--export", action="store_true", help="合併後用 OpenShot CLI 匯出（下列任一匯出選項也會隱含啟用）")
+    ap.add_argument("--preset", help="匯出 preset ID（預設 builtin:format_mp4_x264；--list presets 查看）")
+    ap.add_argument("--quality", choices=("low", "med", "high"), help="畫質（預設 med）")
+    ap.add_argument("--size", help="輸出尺寸：720p、1080p、1280x720…（預設沿用專案）")
+    ap.add_argument("--fps", type=float, help="輸出 fps：30、29.97、60…（預設沿用專案）")
+    ap.add_argument("--profile", help="直接指定 OpenShot profile ID（與 --size/--fps 擇一）")
+    ap.add_argument("--gpu", action="store_true", help="嘗試 GPU 編碼（自動偵測可用者，失敗退回 CPU）")
+    ap.add_argument("--list", choices=("presets", "profiles"), help="列出匯出合法值後結束")
     ap.add_argument("--openshot-cmd", help="openshot-qt-cmd 路徑（或環境變數 OPENSHOT_CMD）")
     return ap
 
@@ -31,16 +38,29 @@ def load_config(path):
     return cfg
 
 
+EXPORT_KEYS = ("preset", "quality", "size", "fps", "profile", "gpu")
+
+
 def run(argv=None):
     a = build_parser().parse_args(argv)
     export = a.export
     cmd = a.openshot_cmd
+    if a.list:
+        from .export import find_cmd, print_options
+        print_options(a.list, find_cmd(cmd))
+        return 0
+    eopts = {k: getattr(a, k) for k in EXPORT_KEYS if getattr(a, k) not in (None, False)}
     if a.config:
         if a.dirs:
             raise MergeError("--config 與位置參數目錄不能同時使用")
         cfg = load_config(a.config)
         output, inputs = cfg["output"], cfg["inputs"]
-        export = export or bool(cfg.get("export"))
+        ecfg = cfg.get("export")
+        if isinstance(ecfg, dict):
+            eopts = {**{k: ecfg[k] for k in EXPORT_KEYS if k in ecfg}, **eopts}
+            export = True
+        else:
+            export = export or bool(ecfg)
         cmd = cmd or cfg.get("openshot_cmd")
         if a.output:
             output = str(Path(a.output).resolve())
@@ -65,9 +85,9 @@ def run(argv=None):
     merged, copies = merge(projects, out_osp)
     write_project(merged, out_osp, copies, overwrite=a.overwrite)
     print(f"已輸出：{out_osp}（{len(merged['clips'])} clips，{merged['duration']:.3f} 秒）")
-    if export:
+    if export or eopts:
         from .export import export_project
-        print(f"已匯出：{export_project(out_osp, cmd)}")
+        print(f"已匯出：{export_project(out_osp, cmd, eopts, merged)}")
     return 0
 
 
