@@ -200,11 +200,10 @@ def export_project(osp, cmd=None, opts=None, project=None, poll=1.0):
     sid = (res.get("result") or {}).get("session_id")
     if not sid:
         raise MergeError(f"取不到 session_id：{res}")
-    stamp = time.strftime("%Y%m%d_%H%M%S")
     last = None
     try:
         for i, preset in enumerate(plan):
-            out = osp.with_name(f"{osp.stem}_{stamp}{'' if i == 0 else f'_try{i + 1}'}.{fmt[preset]}")  # 不覆蓋
+            out = osp.with_name(f"{osp.stem}{'' if i == 0 else f'_try{i + 1}'}.{fmt[preset]}")  # 呼叫端須保證目錄內無同名檔（OpenShot 不覆蓋）
             print(f"匯出設定：preset={preset} quality={quality} profile={profile or '專案'}")
             args = ["export", "start", str(out), "--preset", preset, "--quality", quality]
             if profile:

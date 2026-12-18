@@ -15,8 +15,8 @@ openshot-merger 專案A目錄 專案B目錄 -o 輸出目錄 [--overwrite] [--exp
 { "output": "../clip_foobar", "inputs": ["../clip_foo", "../clip_bar"], "export": false, "openshot_cmd": "D:/.../openshot-qt-cmd.exe" }
 ```
 - inputs 為專案目錄（含同名 `.osp`），順序即串接順序。
-- 輸出：`<output>/<名稱>.osp` 與 `<名稱>_assets/`；已存在需 `--overwrite`。
-- 匯出：加 `--export`，或給任一匯出選項即隱含啟用。CLI 路徑來自 `--openshot-cmd`、設定檔 `openshot_cmd` 或環境變數 `OPENSHOT_CMD`（或 PATH 上有 `openshot-qt-cmd`）。輸出檔名加時間戳，過程顯示進度條（百分比與 frames）。
+- 輸出（不匯出時）：`<output>/<名稱>.osp` 與 `<名稱>_assets/`；已存在需 `--overwrite`。
+- 匯出：加 `--export`，或給任一匯出選項即隱含啟用。CLI 路徑來自 `--openshot-cmd`、設定檔 `openshot_cmd` 或環境變數 `OPENSHOT_CMD`（或 PATH 上有 `openshot-qt-cmd`）。**匯出模式只產生影片** `<output>.<副檔名>`（與 output 同層、同名，無時間戳；已存在需 `--overwrite`），中繼專案放暫存目錄並於結束後刪除。過程顯示進度條（百分比與 frames）。
 
 | 選項 | 說明 | 預設 |
 |---|---|---|

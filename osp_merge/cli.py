@@ -1,6 +1,8 @@
 import argparse
 import json
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 from .core import MergeError, load_osp, merge, resolve_osp, write_project
@@ -38,6 +40,14 @@ def load_config(path):
     return cfg
 
 
+VIDEO_EXTS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".gif", ".ogg", ".mpeg", ".mpg", ".mp3", ".dvd"}
+
+
+def _old_videos(out_dir):
+    """與 output 同名的既有影片（僅限已知影音副檔名，避免誤刪其他檔）。"""
+    return [p for p in out_dir.parent.glob(out_dir.name + ".*") if p.suffix.lower() in VIDEO_EXTS]
+
+
 EXPORT_KEYS = ("preset", "quality", "size", "fps", "profile", "gpu")
 
 
@@ -70,24 +80,43 @@ def run(argv=None):
         output, inputs = str(Path(a.output).resolve()), [str(Path(d).resolve()) for d in a.dirs]
 
     out_dir = Path(output)
-    out_osp = out_dir / f"{out_dir.name}.osp"
-    if out_osp.exists() and not a.overwrite:
-        raise MergeError(f"輸出已存在（加 --overwrite 覆蓋）：{out_osp}")
+    exporting = bool(export or eopts)
     for i in inputs:
         if Path(i).resolve() == out_dir.resolve():
             raise MergeError(f"輸出目錄不能與輸入相同：{i}")
-
-    projects = []
-    for d in inputs:
-        p = resolve_osp(d)
-        projects.append((p, load_osp(p)))
-        print(f"輸入：{p}")
-    merged, copies = merge(projects, out_osp)
-    write_project(merged, out_osp, copies, overwrite=a.overwrite)
-    print(f"已輸出：{out_osp}（{len(merged['clips'])} clips，{merged['duration']:.3f} 秒）")
-    if export or eopts:
+    if exporting:
+        # 匯出模式：只輸出影片 <output>.<ext>；中繼專案放在與 output 同層的暫存目錄（相對素材路徑才不變），結束後刪除
         from .export import export_project
-        print(f"已匯出：{export_project(out_osp, cmd, eopts, merged)}")
+        if _old_videos(out_dir) and not a.overwrite:
+            raise MergeError(f"輸出影片已存在（加 --overwrite 覆蓋）：{out_dir}.*")
+        out_dir.parent.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}_tmp_", dir=out_dir.parent))
+        work_osp = work / f"{out_dir.name}.osp"
+    else:
+        work_osp = out_dir / f"{out_dir.name}.osp"
+        if work_osp.exists() and not a.overwrite:
+            raise MergeError(f"輸出已存在（加 --overwrite 覆蓋）：{work_osp}")
+
+    try:
+        projects = []
+        for d in inputs:
+            p = resolve_osp(d)
+            projects.append((p, load_osp(p)))
+            print(f"輸入：{p}")
+        merged, copies = merge(projects, work_osp)
+        write_project(merged, work_osp, copies, overwrite=True)
+        print(f"合併：{len(merged['clips'])} clips，{merged['duration']:.3f} 秒"
+              + ("" if exporting else f" -> {work_osp}"))
+        if exporting:
+            video = export_project(work_osp, cmd, eopts, merged)
+            final = out_dir.parent / f"{out_dir.name}{video.suffix}"
+            for old in _old_videos(out_dir):  # --overwrite：清掉同名舊影片
+                old.unlink()
+            shutil.move(str(video), str(final))
+            print(f"已輸出影片：{final}")
+    finally:
+        if exporting:
+            shutil.rmtree(work, ignore_errors=True)
     return 0
 
 
